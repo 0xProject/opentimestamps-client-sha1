@@ -751,11 +751,19 @@ def prune_command(args):
 
 def git_extract_command(args):
     import git
-    from otsclient.git import deserialize_ascii_armored_timestamp, extract_sig_from_git_commit
+    from otsclient.git import (deserialize_ascii_armored_timestamp,
+                               extract_sig_from_git_commit,
+                               get_repo_object_format)
     from opentimestamps.core.git import GitTreeTimestamper
 
     repo = git.Repo(search_parent_directories=True)
     repo_base_path = repo.working_tree_dir
+
+    try:
+        object_format = get_repo_object_format(repo)
+    except RuntimeError as exp:
+        logging.error("%s", exp)
+        sys.exit(1)
 
     commit = repo.commit(args.commit)
     serialized_signed_commit = commit.data_stream[3].read()
@@ -763,7 +771,7 @@ def git_extract_command(args):
     try:
         git_commit, gpg_sig = extract_sig_from_git_commit(
             serialized_signed_commit,
-            object_format=repo.object_format,
+            object_format=object_format,
         )
     except ValueError as exp:
         logging.error("%s: %s" % (args.commit, exp))

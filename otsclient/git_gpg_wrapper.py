@@ -29,7 +29,7 @@ from opentimestamps.core.serialize import BytesSerializationContext, BytesDeseri
 import otsclient.args
 from otsclient.git import (hash_signed_commit, write_ascii_armored,
                            deserialize_ascii_armored_timestamp, find_stamp_start,
-                           parse_tree_oid)
+                           get_repo_object_format, parse_tree_oid)
 
 def main():
     parser = otsclient.args.make_common_options_arg_parser()
@@ -114,7 +114,13 @@ def main():
             # CWD will be the git repo, so this should get us the right one
             repo = git.Repo(".")
 
-            hextree = parse_tree_oid(git_commit, object_format=repo.object_format)
+            try:
+                object_format = get_repo_object_format(repo)
+            except RuntimeError as exp:
+                logging.error("%s", exp)
+                sys.exit(1)
+
+            hextree = parse_tree_oid(git_commit, object_format=object_format)
             tree = repo.tree(hextree)
             tree.path = ''
 

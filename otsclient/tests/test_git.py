@@ -17,7 +17,8 @@ from opentimestamps.core.timestamp import DetachedTimestampFile, Timestamp
 import otsclient.args
 from otsclient.git import (hash_signed_commit, write_ascii_armored,
                            deserialize_ascii_armored_timestamp,
-                           extract_sig_from_git_commit, parse_tree_oid)
+                           extract_sig_from_git_commit,
+                           get_repo_object_format, parse_tree_oid)
 
 COMMIT = b'tree ' + b'0' * 40 + b'\n\nmessage\n'
 COMMIT_SHA256 = b'tree ' + b'a' * 64 + b'\n\nmessage\n'
@@ -112,6 +113,19 @@ class TestGit(unittest.TestCase):
 
     def test_wrapper_without_timestamp_passes_signature_unchanged(self):
         self.assertEqual(self.run_wrapper_verify(PGP_SIG_1), PGP_SIG_1)
+
+    def test_get_repo_object_format(self):
+        self.assertEqual(get_repo_object_format(mock.Mock(object_format='sha1')), 'sha1')
+        self.assertEqual(get_repo_object_format(mock.Mock(object_format='sha256')), 'sha256')
+
+        legacy_sha1 = mock.Mock(spec=['git'])
+        legacy_sha1.git.rev_parse.return_value = 'sha1\n'
+        self.assertEqual(get_repo_object_format(legacy_sha1), 'sha1')
+
+        legacy_sha256 = mock.Mock(spec=['git'])
+        legacy_sha256.git.rev_parse.return_value = 'sha256\n'
+        with self.assertRaisesRegex(RuntimeError, '--force-reinstall --no-deps'):
+            get_repo_object_format(legacy_sha256)
 
     def test_parse_tree_oid(self):
         self.assertEqual(parse_tree_oid(COMMIT, 'sha1'), '0' * 40)

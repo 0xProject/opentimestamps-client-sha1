@@ -118,6 +118,28 @@ SIG_HEADERS = {
 }
 
 
+def get_repo_object_format(repo):
+    """Return the repository object format ('sha1' or 'sha256').
+
+    Released GitPython 3.2.1 lacks Repo.object_format and supports only SHA-1;
+    query git directly in that case so SHA-1 repos still work and SHA-256 repos
+    fail with an actionable reinstall hint.
+    """
+    object_format = getattr(repo, 'object_format', None)
+    if object_format is not None:
+        return object_format
+
+    object_format = repo.git.rev_parse('--show-object-format').strip()
+    if object_format != 'sha1':
+        raise RuntimeError(
+            "Repository uses %s object format, which requires unreleased GitPython "
+            "(reinstall with: pip install --force-reinstall --no-deps "
+            "'GitPython @ git+https://github.com/gitpython-developers/GitPython.git"
+            "@05d7e564b187494a966c684351d21d7ee4706269')" % object_format
+        )
+    return 'sha1'
+
+
 def parse_tree_oid(git_commit, object_format='sha1'):
     """Extract and validate the tree (or tag target) hex object ID from an unsigned commit or tag."""
     if object_format not in SIG_HEADERS:
