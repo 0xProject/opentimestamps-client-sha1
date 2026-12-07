@@ -760,7 +760,14 @@ def git_extract_command(args):
     commit = repo.commit(args.commit)
     serialized_signed_commit = commit.data_stream[3].read()
 
-    git_commit, gpg_sig = extract_sig_from_git_commit(serialized_signed_commit)
+    try:
+        git_commit, gpg_sig = extract_sig_from_git_commit(
+            serialized_signed_commit,
+            object_format=repo.object_format,
+        )
+    except ValueError as exp:
+        logging.error("%s: %s" % (args.commit, exp))
+        sys.exit(1)
 
     if not gpg_sig:
         logging.error("%s is not signed" % args.commit)

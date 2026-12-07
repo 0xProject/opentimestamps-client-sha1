@@ -112,32 +112,67 @@ def deserialize_ascii_armored_timestamp(git_commit, gpg_sig):
         return None, None, None
 
 
-def extract_sig_from_git_commit(signed_git_commit):
+SIG_HEADERS = {
+    'sha1': (b'gpgsig ', b'gpgsig-sha256 '),
+    'sha256': (b'gpgsig-sha256 ', b'gpgsig '),
+}
+
+
+def parse_tree_oid(git_commit, object_format='sha1'):
+    """Extract and validate the tree (or tag target) hex object ID from an unsigned commit or tag."""
+    if object_format not in SIG_HEADERS:
+        raise ValueError("Unsupported Git object format: %r" % (object_format,))
+
+    if git_commit.startswith(b'tree '):
+        hextree_start = 5
+    elif git_commit.startswith(b'object '):
+        hextree_start = 7
+    else:
+        raise AssertionError("Don't know what to do with %r" % git_commit)
+
+    expected_len = 40 if object_format == 'sha1' else 64
+    hextree_bytes = git_commit.split(b'\n', 1)[0][hextree_start:]
+    if len(hextree_bytes) != expected_len or any(c not in b'0123456789abcdef' for c in hextree_bytes):
+        raise ValueError("Invalid %s object ID in git object: %r" % (object_format, hextree_bytes))
+    return hextree_bytes.decode('ascii')
+
+
+def extract_sig_from_git_commit(signed_git_commit, object_format='sha1'):
     """Extract signature (if any) from a signed git commit
 
     Returns (unsigned_git_commit, gpg_sig)
     """
-    unsigned_git_commit = []
+    if object_format not in SIG_HEADERS:
+        raise ValueError("Unsupported Git object format: %r" % (object_format,))
+
+    sig_prefix, foreign_prefix = SIG_HEADERS[object_format]
+    header_bytes, sep, body_bytes = signed_git_commit.partition(b'\n\n')
+    unsigned_headers = []
     gpg_sig = []
 
+    in_sig = False
     found_sig = False
-    sig_done = False
-    for l in signed_git_commit.split(b'\n'):
-        if found_sig and sig_done:
-            unsigned_git_commit.append(l)
+    for line in header_bytes.split(b'\n'):
+        if in_sig:
+            if line.startswith(b' '):
+                gpg_sig.append(line[1:])
+                continue
+            in_sig = False
 
-        elif found_sig and not sig_done:
-            if l:
-                gpg_sig.append(l[1:])
-            else:
-                unsigned_git_commit.append(l)
-                sig_done = True
-
-        elif l.startswith(b'gpgsig '):
+        if line.startswith(foreign_prefix):
+            raise ValueError("Commit carries foreign signature header %r for %s repository"
+                             % (foreign_prefix.strip(), object_format))
+        if line.startswith(sig_prefix):
+            if found_sig:
+                raise ValueError("Commit carries duplicate %r signature headers"
+                                 % (sig_prefix.strip(),))
             found_sig = True
-            gpg_sig.append(l[len(b'gpgsig '):])
-
+            in_sig = True
+            gpg_sig.append(line[len(sig_prefix):])
         else:
-            unsigned_git_commit.append(l)
+            unsigned_headers.append(line)
 
-    return b'\n'.join(unsigned_git_commit), b'\n'.join(gpg_sig) + b'\n'
+    unsigned_git_commit = b'\n'.join(unsigned_headers) + sep + body_bytes
+    if not found_sig:
+        return unsigned_git_commit, b''
+    return unsigned_git_commit, b'\n'.join(gpg_sig) + b'\n'

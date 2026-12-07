@@ -24,7 +24,7 @@ keywords = ["cryptography", "timestamping", "bitcoin"]
 dependencies = [
     "opentimestamps>=0.5.0,<0.6.0",
     "platformdirs>=3.0.0",
-    "GitPython>=2.0.8",
+    "GitPython @ git+https://github.com/gitpython-developers/GitPython.git@05d7e564b187494a966c684351d21d7ee4706269",
     "PySocks>=1.5.0",
 ]
 dynamic = ["version"]

@@ -27,7 +27,9 @@ from opentimestamps.core.op import OpAppend, OpSHA256
 from opentimestamps.core.serialize import BytesSerializationContext, BytesDeserializationContext
 
 import otsclient.args
-from otsclient.git import hash_signed_commit, write_ascii_armored, deserialize_ascii_armored_timestamp, find_stamp_start
+from otsclient.git import (hash_signed_commit, write_ascii_armored,
+                           deserialize_ascii_armored_timestamp, find_stamp_start,
+                           parse_tree_oid)
 
 def main():
     parser = otsclient.args.make_common_options_arg_parser()
@@ -112,16 +114,7 @@ def main():
             # CWD will be the git repo, so this should get us the right one
             repo = git.Repo(".")
 
-            hextree_start = None
-            if git_commit.startswith(b'tree '):
-                hextree_start = 5
-            elif git_commit.startswith(b'object '):
-                # I believe this is always a git tag
-                hextree_start = 7
-            else:
-                raise AssertionError("Don't know what to do with %r" % git_commit)
-
-            hextree = git_commit[hextree_start:hextree_start + 20*2].decode()
+            hextree = parse_tree_oid(git_commit, object_format=repo.object_format)
             tree = repo.tree(hextree)
             tree.path = ''
 
